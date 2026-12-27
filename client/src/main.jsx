@@ -3,7 +3,11 @@ import { createRoot } from 'react-dom/client';
 import Icon from './icons.jsx';
 import './style.css';
 
-const API = '/api';
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const API = `${API_BASE}/api`;
+const WS_BASE = API_BASE
+  ? API_BASE.replace(/^http/, 'ws')
+  : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
 const AUTH_KEY = 'krikbuzz-auth';
 const LEGACY_AUTH_KEY = 'crease-auth';
 const routes = [
@@ -220,8 +224,7 @@ function useMatch({ wicketAlerts } = {}) {
 
     function connect(isRetry) {
       if (stopped.current) return;
-      const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-      const ws = new WebSocket(`${scheme}://${location.host}/ws?matchId=demo&since=${seq.current}`);
+      const ws = new WebSocket(`${WS_BASE}/ws?matchId=demo&since=${seq.current}`);
       wsRef.current = ws;
       catchingUp = isRetry;
       if (isRetry) { missed.current = []; setStatus('reconnecting'); }
