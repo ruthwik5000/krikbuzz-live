@@ -2,6 +2,14 @@
 
 Full-stack MERN match centre for the always-live `demo` T20 match (**Mumbai Monsoon vs Delhi Heat**), powered by Express, MongoDB Atlas/Compass, native WebSockets (`ws`), React + Vite, and Groq LLM (`openai/gpt-oss-20b`).
 
+## Live Links
+
+- **Live App (Vercel):** https://krikbuzz-live67.vercel.app
+- **Backend API (Render):** https://krikbuzz-live-api-0gio.onrender.com/api/health
+- **GitHub Repository:** https://github.com/ruthwik5000/krikbuzz-live
+
+> *Note: The Render free tier may take ~30–50 seconds to wake up after 15 minutes of inactivity.*
+
 ## Features
 
 - **Auth & Roles:** Signup/login with `bcryptjs` password hashing, `HS256` JWT Bearer auth, rate limits, security headers (`CSP`, `nosniff`, `DENY`), and server-enforced `fan`/`admin` roles.
