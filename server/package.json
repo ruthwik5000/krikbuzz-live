@@ -1,0 +1,2 @@
+{"name":"server","type":"module","scripts":{"start":"node index.js","test":"node --test scoring.test.js features.test.js","test:contract":"node contract.test.js"},
+"dependencies":{"express":"^4","mongoose":"^8","ws":"^8","bcryptjs":"^2","jsonwebtoken":"^9","dotenv":"^16"}}
