@@ -1,0 +1,53 @@
+# Krikbuzz Live — Real-Time Cricket Match Centre
+
+Full-stack MERN match centre for the always-live `demo` T20 match (**Mumbai Monsoon vs Delhi Heat**), powered by Express, MongoDB Atlas/Compass, native WebSockets (`ws`), React + Vite, and Groq LLM (`openai/gpt-oss-20b`).
+
+## Features
+
+- **Auth & Roles:** Signup/login with `bcryptjs` password hashing, `HS256` JWT Bearer auth, rate limits, security headers (`CSP`, `nosniff`, `DENY`), and server-enforced `fan`/`admin` roles.
+- **Live Match Feed & Replay:** Sequenced deliveries stored in MongoDB (`matchId: 'demo'`, unique `seq` index), 2.5s simulator loop, synchronous WebSocket fan-out, and zero-gap reconnect replay via `ws.queue`.
+- **Match Pulse & What-If Simulator:** Real-time win probability tug-of-war, 20-ball swing sparkline, Pressure Index (`0–100`), and interactive scenario simulation (`+6 Six`, `+W Wicket`, `3 Dots`, `Big Ov (+16)`, `Collapse (4/2W)`).
+- **Predictions & Leaderboard:** Over predictions (`0-5`, `6-10`, `11+`), serialized lock queue (no race with the simulator), unique per-fan-per-over index, `10/3/0` scoring, and live leaderboard.
+- **Fan Chat:** Realtime broadcasts with timestamps, `5 messages / 10s` rate limit (`429`), English/Hindi/Hinglish abuse moderation (`422`), and one-tap stadium cheer chips.
+- **AI Commentary, Ask & Innings Summary:**
+  - Non-blocking one-line commentary per ball (rejects any LLM output with digits; lively deterministic fallback).
+  - **Ask the Match** with 13 grounded intents + Groq intent classifier (`temperature: 0`), voice input (`en-IN`), and strict refusal for unknown questions.
+  - **AI Innings Summary** with 3 grounded highlights broadcast at the end of every innings (`GET /api/matches/:id/summary`).
+- **Ball Lens:** Tap any delivery to inspect before/after score, over total, and exact outcome.
+- **Bonus / PWA:** Installable offline-ready scorecard PWA (`manifest.webmanifest`, `sw.js`), voice Ask, and browser **Wicket Alerts** notifications toggle.
+
+## Run Locally
+
+1. Configure `server/.env` from `server/.env.example` with `MONGO_URI`, a strong 32+ char `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optional `LLM_API_KEY` + `LLM_MODEL` (Groq).
+2. Build the client and start the server:
+   ```sh
+   cd client && npm install && npm run build
+   cd ../server && npm install && npm start
+   ```
+   Open `http://localhost:4000` (health check: `http://localhost:4000/api/health`).
+3. For frontend hot reload during dev: run `npm run dev` in `client` (`http://localhost:5173` proxies `/api` and `/ws` to port `4000`).
+
+## Tests
+
+```sh
+cd server
+npm test               # Fast offline unit tests (scoring, predictions, pulse, highlights)
+npm run test:contract  # Full API contract + 50-client WS fan-out (<1s) + reconnect replay
+```
+
+## API Contract
+
+- `GET /api/health` → `{ status: "ok", db: "connected" }`
+- `POST /api/auth/signup`, `POST /api/auth/login` → `{ token, user }`
+- `GET /api/matches`, `GET /api/matches/:id/balls?since=<seq>`
+- `GET /api/matches/:id/scorecard`, `GET /api/matches/:id/pulse`, `GET /api/matches/:id/summary`
+- `WS /ws?matchId=demo&since=<seq>`
+- `POST /api/matches/:id/predictions`, `GET /api/matches/:id/leaderboard`
+- `GET / POST /api/matches/:id/chat`, `POST /api/matches/:id/ask`
+- `POST /api/matches/:id/simulate` (admin only)
+
+## Architecture & Walkthrough Notes
+
+- **How a reconnecting fan gets missed balls:** The client passes `?since=<lastSeq>`. On connect, the server immediately initializes `ws.queue = []` to buffer any live deliveries arriving mid-query, replays every MongoDB ball with `seq > lastSeq` in ascending order, flushes `ws.queue` (deduping with `b.seq <= ws.sent`), clears `ws.queue`, and emits `{ type: "synced" }`.
+- **How we stop the AI from inventing stats:** Commentary only receives `{ batter, bowler, event }`, rejects any response containing digits, and falls back to deterministic lines. Ask uses the LLM *only* to classify into an allowlisted intent token (`temperature: 0`); every stat is computed in Node directly from MongoDB `balls`, and out-of-scope questions are refused. Innings summaries validate a strict 3-string JSON array against computed match facts.
+- **What breaks first at 100,000 fans:** (1) Single-node in-memory `wss.clients` broadcast loop, memory, and OS open sockets/ports; (2) repeated MongoDB reads per ball (scorecard/replay/summary); (3) MongoDB Atlas M0 throughput/connection limits. **Fix:** scale out behind a load balancer using Redis Pub/Sub for WS fan-out, cache latest match state & scorecard in Redis, serve static assets via CDN, and use MongoDB read replicas / TTL pruning.
