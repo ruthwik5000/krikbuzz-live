@@ -54,6 +54,34 @@ npm run test:contract  # Full API contract + 50-client WS fan-out (<1s) + reconn
 - `GET / POST /api/matches/:id/chat`, `POST /api/matches/:id/ask`
 - `POST /api/matches/:id/simulate` (admin only)
 
+## Test Logins & Roles
+
+- **Fan account:** Sign up directly in the app (`Sign in → Create an account`) with any valid email and 6+ character password. Fans can predict overs, chat, and ask questions.
+- **Admin account:** Seeded automatically on server startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD` environment variables (never hardcoded or committed). Admin accounts see the **Bowl Ball** button and can call `POST /api/matches/demo/simulate`.
+
+## Feature Status
+
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| **M1** Auth & roles (`fan` / `admin`) | ✅ Complete | `bcryptjs`, `HS256` JWT, rate limits, security headers |
+| **M2** Sequenced live feed & scorecard | ✅ Complete | Unique `(matchId, seq)`, legal-ball overs, CRR, `b. <bowler>` |
+| **M3** Realtime WS (<1s) & reconnect replay | ✅ Complete | 50-client test: `min=202ms avg=203ms max=204ms`; `ws.queue` replay |
+| **M4** Predictions & leaderboard | ✅ Complete | Serialized lock, unique per-over index, `10/3/0` scoring |
+| **M5** Fan chat (rate limit + AI mod) | ✅ Complete | Realtime timestamps, `5/10s` (`429`), English/Hindi/Hinglish mod (`422`) |
+| **M6** AI commentary & grounded Ask | ✅ Complete | Non-blocking Groq commentary, 13 Ask intents + refusal guardrails |
+| **M7** Responsive mobile UI & a11y | ✅ Complete | Full-width desktop + 5-tab mobile dock, states, `aria-live`, reduced-motion |
+| **G1** Redis Pub/Sub (2 instances) | ⏭️ Documented | Architecture trade-off & scale plan in [ARCHITECTURE.md](./ARCHITECTURE.md) |
+| **G2** AI innings summary (3 highlights) | ✅ Complete | Stored in `inningssummaries`, broadcast on innings end |
+| **Bonus** Offline PWA scorecard | ✅ Complete | `manifest.webmanifest`, `sw.js`, caches shell & last scorecard |
+| **Bonus** Voice "Ask the match" | ✅ Complete | Browser `SpeechRecognition` (`en-IN`) |
+| **Bonus** Wicket push notifications | ✅ Complete | Header **Alerts** toggle via `Notification` / Service Worker API |
+| **Unique** Match Pulse & What-If Simulator | ✅ Complete | Live win %, 20-ball sparkline, Pressure Index, instant scenario buttons |
+
+## AI Usage Log
+
+- **Runtime AI (in-app):** Groq API (`openai/gpt-oss-20b`) powers (1) non-blocking 1-line ball commentary (digits rejected, deterministic fallback), (2) English/Hindi/Hinglish chat moderation (`temperature: 0`), (3) Ask-the-Match intent classification into allowlisted tokens (`temperature: 0`), and (4) 3-bullet innings summaries validated against computed facts.
+- **Development assistance:** Used AI coding assistant (Antigravity) during review, bug fixing (extra ball numbering, `POST /simulate`, CORS/CSP headers, rate limiting, test suite authoring), visual asset generation (`stadium-hero.jpg`, `wicket-action.jpg`, `fans-crowd.jpg`), and documentation drafting. All code, tests, deployments, and secrets configuration were verified end-to-end against live MongoDB Atlas, Groq, Render, and Vercel.
+
 ## Architecture & Walkthrough Notes
 
 - **How a reconnecting fan gets missed balls:** The client passes `?since=<lastSeq>`. On connect, the server immediately initializes `ws.queue = []` to buffer any live deliveries arriving mid-query, replays every MongoDB ball with `seq > lastSeq` in ascending order, flushes `ws.queue` (deduping with `b.seq <= ws.sent`), clears `ws.queue`, and emits `{ type: "synced" }`.
